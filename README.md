@@ -16,7 +16,7 @@ An AI-powered CSV importer built as a Next.js 15 full-stack application. Upload 
   - Records with no email AND no phone are skipped (with reason)
 - **Batched AI processing** — 25 rows/batch, 8 concurrent, with exponential-backoff retry
 - **Zod validation** of every AI-returned record (safeParse — bad records skip, rest continue)
-- **4-step wizard UI** with progress indicator, preview table, and results breakdown
+- **3-step wizard UI** with progress indicator, preview table, and results breakdown
 
 ---
 
