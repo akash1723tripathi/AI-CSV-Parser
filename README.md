@@ -14,7 +14,7 @@ An AI-powered CSV importer built as a Next.js 15 full-stack application. Upload 
   - Dates normalized to ISO 8601
   - Multiple emails/phones → first used in field, rest appended to `crm_note`
   - Records with no email AND no phone are skipped (with reason)
-- **Batched AI processing** — 25 rows/batch, 3 concurrent, with exponential-backoff retry
+- **Batched AI processing** — 25 rows/batch, 8 concurrent, with exponential-backoff retry
 - **Zod validation** of every AI-returned record (safeParse — bad records skip, rest continue)
 - **4-step wizard UI** with progress indicator, preview table, and results breakdown
 
@@ -128,6 +128,16 @@ lib/
 public/
 └── sample-lead-export.csv       # Sample CSV for testing
 ```
+
+---
+
+## Known Limitations
+
+- **CSVs are capped at 200 rows per import** due to serverless function timeout constraints on the free tier. The extract API route runs within Vercel's 60-second maximum function duration (`maxDuration = 60`); processing more than ~200 rows with AI extraction risks hitting this hard timeout and returning a 504 `FUNCTION_INVOCATION_TIMEOUT`.
+
+- **A production version** would move AI extraction to a background job queue (e.g. [Vercel Queues](https://vercel.com/docs/functions/queues), [Inngest](https://www.inngest.com/), or a Redis-backed worker) with the frontend polling a status endpoint, rather than blocking the HTTP request. This would remove the row cap entirely and support arbitrarily large CSVs.
+
+- **Free-tier Gemini API rate limits** (~10–15 requests/minute) are mitigated by the exponential-backoff retry logic, but extremely large batches of concurrent requests may still encounter 429 errors.
 
 ---
 

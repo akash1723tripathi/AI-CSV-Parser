@@ -58,13 +58,15 @@ export async function POST(req: NextRequest) {
 
   const validationWarnings = validateParsedRows(parseResult.columns, parseResult.rows);
 
-  // Cap rows at 500 to prevent accidental runaway processing
-  const cappedRows = parseResult.rows.slice(0, 500);
+  // Cap rows at 200 — on a free-tier Gemini key + Vercel's 60s serverless
+  // timeout, we cannot reliably process more than ~200 rows in a single request.
+  const cappedRows = parseResult.rows.slice(0, 200);
 
   return apiSuccess({
     columns: parseResult.columns,
     rows: cappedRows,
     totalRows: cappedRows.length,
+    totalRowsOriginal: parseResult.rows.length,
     warnings: [...parseResult.warnings, ...validationWarnings],
   });
 }

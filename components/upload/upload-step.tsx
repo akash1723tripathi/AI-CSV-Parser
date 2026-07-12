@@ -42,6 +42,15 @@ export function UploadStep({ onParsed }: UploadStepProps) {
         });
       }
 
+      // Warn the user if rows were truncated to the 200-row cap
+      const originalTotal: number | undefined = json.data.totalRowsOriginal;
+      if (originalTotal && originalTotal > 200) {
+        toast.warning("Large CSV detected", {
+          description: `This CSV has ${originalTotal} rows; only the first 200 will be processed.`,
+          duration: 8000,
+        });
+      }
+
       onParsed(json.data as ParseResult);
     } catch (err) {
       toast.error("Network error", {

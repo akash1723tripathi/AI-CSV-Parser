@@ -134,7 +134,7 @@ export default function Home() {
 
         {/* Footer */}
         <p className="text-center text-xs text-muted-foreground mt-6">
-          Powered by Gemini 2.5 Flash · CRM Importer
+          Powered by Gemini 3.1 Flash Lite · CRM Importer
         </p>
       </div>
     </main>

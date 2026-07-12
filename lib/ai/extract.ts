@@ -12,11 +12,13 @@ import type { RawRow, SkippedRecord, ImportResult } from "@/lib/types";
 //   Gemini 2.5 Flash supports 1M context, so this is conservative — but smaller
 //   batches give us more retryable units (one bad batch loses fewer rows).
 //
-// CONCURRENCY = 3 batches in flight:
-//   The free tier allows ~10-15 requests/minute. With batches taking ~5-10s each,
-//   3-concurrent keeps us at ~18-36 req/min in the worst case, which the retry
-//   backoff will bring under the limit. Sequential (1 at a time) would be too
-//   slow for a 100-row CSV. Unlimited concurrency would 429 on every request.
+// CONCURRENCY = 8 batches in flight:
+//   The free tier allows ~10-15 requests/minute. For a ≤200-row CSV (≤8 batches),
+//   firing all batches simultaneously completes within a single ~30-45s window —
+//   collapsing what was 2-3 sequential rounds into one round, roughly halving
+//   total wall-clock time. This stays under the rate limit because all 8 batches
+//   resolve within the same minute. Unlimited concurrency on larger inputs would
+//   429 on every request.
 //
 // Retry logic vs. DB-write retry:
 //   A typical DB-write retry retries on transient connection errors (deadlock,
@@ -29,7 +31,7 @@ import type { RawRow, SkippedRecord, ImportResult } from "@/lib/types";
 // ---------------------------------------------------------------------------
 
 const BATCH_SIZE = 25;
-const MAX_CONCURRENCY = 3;
+const MAX_CONCURRENCY = 8;
 const MAX_RETRIES = 3;
 const BASE_DELAY_MS = 1000;
 
@@ -84,8 +86,14 @@ async function processBatch(
 
   for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
     try {
+      // Pin to an explicit model version — DO NOT use "-latest" aliases.
+      // "gemini-flash-latest" silently resolved to "gemini-3.5-flash" (a preview
+      // model with only 20 req/day free-tier quota), causing 429s in production.
+      // "gemini-2.5-flash" was then hit by a Google-side 404 outage (July 9-12, 2026)
+      // despite an Oct 2026 deprecation date. Using gemini-3.1-flash-lite as the
+      // current stable fallback with a generous free-tier quota.
       const response = await client.models.generateContent({
-        model: "gemini-flash-latest",
+        model: "gemini-3.1-flash-lite",
         contents: buildUserPrompt(rows),
         config: {
           systemInstruction: SYSTEM_PROMPT,
@@ -164,11 +172,13 @@ function hasContactInfo(record: CrmRecord): boolean {
  * 4. Returns { imported, skipped, totalImported, totalSkipped }
  *
  * @param rows - All raw CSV rows to process (from /api/import/parse)
- * @param maxRows - Optional cap (default 500) to prevent runaway serverless costs
+ * @param maxRows - Optional cap (default 200) to stay within Vercel's 60s
+ *   serverless timeout on the free tier. A production version would use a
+ *   background job queue instead of blocking the HTTP request.
  */
 export async function extractCrmRecords(
   rows: RawRow[],
-  maxRows = 500
+  maxRows = 200
 ): Promise<ImportResult> {
   const cappedRows = rows.slice(0, maxRows);
   const imported: CrmRecord[] = [];
